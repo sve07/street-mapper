@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { withDuisburgStarter } from './duisburg-starter';
 import { Language, translator } from './i18n';
 import { StreetMap } from './street-map';
+import { searchStreet } from './street-search';
 import { deleteStreet, Group, GROUP_COLORS, isMapCollection, isStreetShape, isWorkspace, MapCollection, MAPS_STORAGE_KEY, orderGroups, parseHouseCount, placeStreet, SavedMap, STORAGE_KEY, Street, StreetShape, summarize, Workspace } from './workspace';
 
 @Component({
@@ -220,11 +221,9 @@ export class App {
     const request = new AbortController();
     this.searchRequest = request;
     try {
-      const params = new URLSearchParams({ street, locality });
-      const response = await fetch(`/api/streets?${params}`, { signal: request.signal });
-      const data = await response.json();
+      const { ok, data } = await searchStreet(street, locality, request.signal);
       if (request.signal.aborted) return;
-      if (!response.ok) {
+      if (!ok) {
         this.searchError.set(typeof data?.error === 'string' ? data.error : 'Search failed. Try again shortly.');
         return;
       }
@@ -338,10 +337,8 @@ export class App {
       const resolved = await resolveStreetList(rows, map.workspace, t,
         (current) => this.streetImportProgress.set({ current, total: rows.length }),
         async (street, locality) => {
-          const params = new URLSearchParams({ street, locality });
-          const response = await fetch(`/api/streets?${params}`);
-          const data = await response.json();
-          if (!response.ok) throw new Error(typeof data?.error === 'string'
+          const { ok, data } = await searchStreet(street, locality);
+          if (!ok) throw new Error(typeof data?.error === 'string'
             ? this.translateSearchError(data.error) : t('Search failed. Try again shortly.'));
           if (!Array.isArray(data?.streets) || !data.streets.every(isStreetShape)) {
             throw new Error(t('Search returned invalid street lines. Try again shortly.'));

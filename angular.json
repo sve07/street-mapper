@@ -49,6 +49,15 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "pages": {
+              "baseHref": "/street-mapper/",
+              "fileReplacements": [
+                {
+                  "replace": "src/app/street-search.ts",
+                  "with": "src/app/street-search.pages.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"

@@ -23,6 +23,12 @@ Open [http://127.0.0.1:4200](http://127.0.0.1:4200). `npm start` builds the brow
 
 Maps are stored in this browser's local storage, per origin. They are not synced or backed up. Clearing site data or changing hostname or port can make saved maps disappear from view.
 
+### GitHub Pages
+
+In the repository's **Settings → Pages**, set **Source** to **GitHub Actions**. The **Deploy Street Mapper to GitHub Pages** workflow publishes pushes to `main` and can also be run manually. It builds for `/street-mapper/`, the project path on `sve07.github.io`.
+
+The Pages build has no Express server. It looks up bundled streets locally and sends other explicit searches directly from the browser to the public Overpass endpoints; availability depends on those providers. To move maps from a local installation to the hosted site, export and import each map using **Workspace CSV**.
+
 Next to **Saved maps**, the plus icon creates a map, the pencil renames the selected map without changing its contents, and the trash icon asks for confirmation before deleting that map and all its streets, groups and house counts. Other maps are unaffected. If you delete the last one, use the plus icon to start again.
 
 ## Filter and export
