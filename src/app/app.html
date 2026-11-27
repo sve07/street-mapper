@@ -1,0 +1,372 @@
+@if (activeMap()) {
+  <a class="skip-link" href="#street-library">{{ t('Skip to street library') }}</a>
+}
+<header class="masthead">
+  <div class="wordmark">
+    <img src="street-mapper.svg" width="36" height="36" alt="">
+    <div>
+      <h1>Street Mapper</h1>
+      <p>{{ t('Build a street map, group by group.') }}</p>
+    </div>
+  </div>
+  @if (activeMap()) {
+    <nav [attr.aria-label]="t('Workspace sections')">
+      <a href="#street-library">{{ t('Street library') }}</a>
+      <a href="#map-panel">{{ t('Map') }}</a>
+      <a href="#groups-panel">{{ t('Groups') }}</a>
+    </nav>
+  }
+  <div class="header-tools">
+    <label class="language-control">
+      <span class="sr-only">{{ t('Language') }}</span>
+      <select #languageChoice [value]="language()" (change)="setLanguage(languageChoice.value)">
+        <option value="en" lang="en">English</option>
+        <option value="nl" lang="nl">Nederlands</option>
+      </select>
+    </label>
+    <p class="local-label"><span aria-hidden="true"></span> {{ t('Local workspace') }}</p>
+  </div>
+</header>
+
+<ng-template #pencilIcon>
+  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/>
+  </svg>
+</ng-template>
+<ng-template #trashIcon>
+  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>
+  </svg>
+</ng-template>
+
+<section class="map-switcher" [attr.aria-label]="t('Saved maps')">
+  @let active = activeMap();
+  @if (active) {
+    <label for="saved-map">{{ t('Saved maps') }}</label>
+    <select id="saved-map" #mapChoice [ngModel]="active.id" (change)="switchMap(mapChoice)"
+      [disabled]="mapControlsBusy()">
+      @for (map of maps(); track map.id) {
+        <option [value]="map.id">{{ map.name }}</option>
+      }
+    </select>
+  }
+  @if (mapEditor(); as mode) {
+    <form class="map-name-form" (ngSubmit)="saveMapName()" (keydown.escape)="cancelMapEditor()">
+      <label class="sr-only" for="map-name">{{ t('Map name') }}</label>
+      <input id="map-name" name="mapNameDraft" [(ngModel)]="mapNameDraft" maxlength="48" [placeholder]="t('Map name')" required>
+      <button class="primary" type="submit" [disabled]="!mapNameDraft.trim() || mapControlsBusy()">{{ t(mode === 'rename' ? 'Save name' : 'Create map') }}</button>
+      <button class="quiet" type="button" (click)="cancelMapEditor()">{{ t('Cancel') }}</button>
+    </form>
+  } @else {
+    <div class="map-tools">
+      <button id="new-map-button" type="button" class="icon-button" (click)="openMapEditor('create')"
+        [disabled]="mapControlsBusy()" [attr.aria-label]="t('New map')" [title]="t('New map')">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+      @if (active) {
+        <button id="rename-map-button" type="button" class="quiet icon-button" (click)="openMapEditor('rename')"
+          [disabled]="mapControlsBusy()" [attr.aria-label]="t('Rename map')" [title]="t('Rename map')">
+          <ng-container [ngTemplateOutlet]="pencilIcon" />
+        </button>
+        <button type="button" class="quiet danger icon-button" (click)="removeMap(active)"
+          [disabled]="mapControlsBusy()" [attr.aria-label]="t('Delete map')" [title]="t('Delete map')">
+          <ng-container [ngTemplateOutlet]="trashIcon" />
+        </button>
+      }
+    </div>
+  }
+</section>
+
+@if (storageError()) {
+  <p class="storage-error" role="alert">{{ t(storageError()) }}</p>
+}
+@if (fileError()) {
+  <p class="file-notice storage-error" role="alert">{{ fileError() }}
+    <button class="quiet" type="button" (click)="fileError.set('')" [attr.aria-label]="t('Dismiss file error')">{{ t('Dismiss') }}</button>
+  </p>
+} @else if (fileToolsUnavailable()) {
+  <p class="file-notice storage-error" role="alert">
+    {{ t(storageError() ? 'File tools could not load. Resolve the storage error before reloading.' : 'File tools could not load. Reload the app and try again.') }}
+    @if (storageError()) {
+      <button class="quiet" type="button" (click)="fileToolsUnavailable.set(false)">{{ t('Dismiss') }}</button>
+    } @else {
+      <button type="button" (click)="reloadPage()">{{ t('Reload app') }}</button>
+    }
+  </p>
+}
+@if (fileStatus()) {
+  <p class="file-notice file-success" role="status">{{ fileStatus() }}
+    <button class="quiet" type="button" (click)="fileStatus.set('')" [attr.aria-label]="t('Dismiss file status')">{{ t('Dismiss') }}</button>
+  </p>
+}
+<p class="sr-only" role="status">{{ feedback() }}</p>
+
+<dialog #deleteDialog class="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"
+  (cancel)="$event.preventDefault(); closeDeleteDialog(false)">
+  <h2 id="delete-title">{{ t('Confirm deletion') }}</h2>
+  <p id="delete-description">{{ deleteMessage() }}</p>
+  <div class="delete-actions">
+    <button type="button" autofocus (click)="closeDeleteDialog(false)">{{ t('Cancel') }}</button>
+    <button class="delete-confirm" type="button" (click)="closeDeleteDialog(true)">{{ t('Delete') }}</button>
+  </div>
+</dialog>
+
+@if (activeMap()) {
+<main class="workspace">
+  <section class="panel library" id="street-library" aria-labelledby="library-title">
+    <div class="panel-top">
+      <h2 id="library-title">{{ t('Street library') }}</h2>
+      <span class="figures">{{ t('{count} saved', { count: streets().length }) }}</span>
+    </div>
+    <div class="panel-content">
+      <form (ngSubmit)="search()" class="search-form" [attr.aria-label]="t('Find streets')" novalidate>
+        <label for="street-query">{{ t('Street name') }}</label>
+        <input id="street-query" name="street" [(ngModel)]="streetQuery" maxlength="120" [placeholder]="t('e.g. Korenmarkt')" autocomplete="off">
+        <label for="locality-query">{{ t('Municipality') }}</label>
+        <input id="locality-query" name="locality" [(ngModel)]="localityQuery" maxlength="120" [placeholder]="t('e.g. Gent')" autocomplete="off">
+        <button class="primary" type="submit" [disabled]="busy()">{{ t(busy() ? 'Searching…' : 'Search OpenStreetMap') }}</button>
+      </form>
+      <details class="csv-tools street-import">
+        <summary>{{ t('Import streets') }}</summary>
+        <p class="hint">{{ t('Use Name, Houses, GroupName and optionally Municipality. Rows without a municipality use the default below. Blank Houses means unknown; blank GroupName means unassigned.') }}</p>
+        <p class="hint">{{ t('Street names not already mapped are sent to the OpenStreetMap data provider for lookup.') }}</p>
+        <form class="street-list-form" (ngSubmit)="importStreetList(streetListFile)">
+          <label for="csv-locality">{{ t('Default municipality for CSV') }}</label>
+          <input id="csv-locality" name="importLocality" [(ngModel)]="importLocality"
+            [placeholder]="t('e.g. Gent')" autocomplete="off" maxlength="120"
+            [disabled]="importing()">
+          <label for="street-list-file">{{ t('Street list CSV file') }}</label>
+          <input id="street-list-file" #streetListFile type="file" accept=".csv,text/csv" [disabled]="importing()" required>
+          <button type="submit" [disabled]="mapControlsBusy()">{{ t('Import streets from CSV') }}</button>
+          @if (streetImportProgress(); as progress) {
+            <p class="hint" role="status">{{ t('Looking up street {current} of {total}…', progress) }}</p>
+          }
+        </form>
+      </details>
+      <p class="hint search-note">{{ t('Use the exact names on OpenStreetMap. Search sends these names to the map data provider.') }}</p>
+      @if (busy()) { <p class="hint" role="status">{{ t('Finding mapped street lines…') }}</p> }
+      @if (searchError()) { <p class="error" role="alert">{{ searchErrorText() }}</p> }
+      @if (searchMessage()) { <p class="hint" role="status">{{ t(searchMessage()) }}</p> }
+
+      @if (results().length) {
+        <div class="result-block">
+          <h3>{{ t('Search results') }} <span class="figures">({{ results().length }})</span></h3>
+          <p class="hint">{{ t('Results show connected mapped sections and may not cover the entire street. Preview before counting houses.') }}</p>
+          <ul class="rows">
+            @for (result of results(); track result.id; let number = $index) {
+              <li class="result-row">
+                <button type="button" class="street-link" (click)="showStreet(result)"
+                  [attr.aria-label]="t('Preview {name}, match {number}', { name: result.name, number: number + 1 })">
+                  {{ result.name }}
+                  <span class="hint">{{ result.locality }} · {{ result.sectionCount }} {{ t(result.sectionCount === 1 ? 'section' : 'sections') }} · {{ t('Match {number}', { number: number + 1 }) }}</span>
+                </button>
+                <button type="button" (click)="addStreet(result)" [disabled]="streetIndex().has(result.id)"
+                  [attr.aria-label]="t('Add {name}, match {number}', { name: result.name, number: number + 1 })">
+                  {{ t(streetIndex().has(result.id) ? 'Saved' : 'Add') }}
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+      <div class="inventory">
+        <h3>{{ t('Saved streets') }}</h3>
+        <p class="hint">{{ t('Enter a count, or leave it blank if unknown. Drag an available street into a group or use its group menu.') }}</p>
+        <div class="library-filters">
+          <label for="library-query">{{ t('Search saved streets') }}</label>
+          <input id="library-query" type="search" [value]="libraryQuery()" #librarySearch
+            (input)="libraryQuery.set(librarySearch.value)" [placeholder]="t('Name, municipality or note')">
+          <label class="checkbox-label">
+            <input type="checkbox" [checked]="unassignedOnly()" #showUnassigned
+              (change)="unassignedOnly.set(showUnassigned.checked)">
+            {{ t('Unassigned only') }}
+          </label>
+          @if (libraryFiltered()) {
+            <div class="filter-summary">
+              <p class="hint" role="status">{{ t('{visible} of {total} shown', { visible: visibleStreets().length, total: streets().length }) }}</p>
+              <button class="quiet" type="button" (click)="libraryQuery.set(''); unassignedOnly.set(false)">{{ t('Clear filters') }}</button>
+            </div>
+          }
+        </div>
+        <details class="csv-tools">
+          <summary>{{ t('Workspace CSV') }}</summary>
+          <p class="hint">{{ t('Import CSV uses the same columns as Export CSV, including IDs and map lines. It replaces the selected map after confirmation.') }}</p>
+          <div class="export-actions">
+            <button type="button" (click)="exportCsv()">{{ t('Export CSV') }}</button>
+            <button type="button" (click)="csvFile.click()" [disabled]="importing()">{{ t('Import CSV') }}</button>
+            <input #csvFile type="file" accept=".csv,text/csv" hidden (change)="importCsv(csvFile)" [attr.aria-label]="t('Workspace CSV file')">
+          </div>
+        </details>
+        <ul class="rows" cdkDropList [cdkDropListSortingDisabled]="true" [cdkDropListEnterPredicate]="noEntry"
+            [cdkDropListConnectedTo]="dropLists()">
+          @for (street of visibleStreets(); track street.id) {
+            @let assignment = assignments().get(street.id);
+            <li class="street-row" cdkDrag [cdkDragData]="street.id" [cdkDragDisabled]="!!assignment || !groups().length">
+              <ng-template cdkDragPreview><span class="drag-label" aria-hidden="true">{{ street.name }}</span></ng-template>
+              <ng-template cdkDragPlaceholder><li class="drag-placeholder" aria-hidden="true"></li></ng-template>
+              <div class="street-main">
+                @if (!assignment && groups().length) {
+                  <span class="grip" cdkDragHandle aria-hidden="true">⠿</span>
+                }
+                <button class="street-link" type="button" (click)="showStreet(street)" [class.selected]="selectedId() === street.id">
+                  {{ street.name }}<span class="hint">{{ street.locality }} · {{ street.sectionCount }} {{ t(street.sectionCount === 1 ? 'section' : 'sections') }}</span>
+                  @if (street.note) { <span class="hint">{{ t(street.note) }}</span> }
+                </button>
+              </div>
+              <div class="street-controls">
+                <label class="house-label">{{ t('Houses') }}
+                  <input #count type="text" inputmode="numeric" placeholder="–" maxlength="8" [value]="street.houses ?? ''"
+                    [attr.aria-label]="t('House count for {name}', { name: street.name })"
+                    [attr.aria-invalid]="countErrors()[street.id] ? 'true' : null"
+                    [attr.aria-describedby]="countErrors()[street.id] ? 'count-error-' + street.id : null"
+                    (input)="setCount(street, count.value)">
+                </label>
+                @if (assignment) {
+                  <span class="assignment" [title]="t('Already assigned')"><i [style.background]="assignment.color"></i>{{ assignment.name }}</span>
+                } @else if (groups().length) {
+                  <select #destination class="assign-select" [attr.aria-label]="t('Assign {name} to a group', { name: street.name })"
+                    (change)="assign(street.id, destination.value)">
+                    <option value="" disabled selected>{{ t('Assign…') }}</option>
+                    @for (group of groups(); track group.id) {
+                      <option [value]="group.id">{{ group.name }}</option>
+                    }
+                  </select>
+                }
+                <button class="quiet danger" type="button" (click)="removeStreet(street)"
+                  [attr.aria-label]="t('Permanently delete {name}', { name: street.name })">{{ t('Delete') }}</button>
+              </div>
+              @if (countErrors()[street.id]) {
+                <p class="error" [id]="'count-error-' + street.id">{{ t(countErrors()[street.id]) }}</p>
+              }
+            </li>
+          } @empty {
+            <li class="empty">{{ t(libraryFiltered()
+              ? 'No saved streets match these filters.'
+              : 'No streets saved yet. Search above, then add the street you want to mark.') }}</li>
+          }
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="map-panel" id="map-panel" aria-labelledby="map-title">
+    <div class="panel-top map-top">
+      <h2 id="map-title">{{ t('Map') }}</h2>
+      <div class="export-actions">
+        <button class="quiet" type="button" [disabled]="!streets().length" (click)="showAll()">{{ t('Fit saved streets') }}</button>
+        <button type="button" [disabled]="!streets().length || exporting()" (click)="exportMap()">{{ t('Export map PNG') }}</button>
+      </div>
+    </div>
+    <app-street-map [streets]="mapStreets()" [focus]="focus()" [selectedId]="selectedId()" [fitAll]="fitAll()" [t]="translate()"
+      (streetSelected)="selectOnMap($event)" />
+    <div class="map-key"><span></span> {{ t('Dashed lines are unassigned streets or search previews.') }}</div>
+  </section>
+
+  <section class="panel groups" id="groups-panel" aria-labelledby="groups-title">
+    <div class="panel-top">
+      <h2 id="groups-title">{{ t('Groups') }}</h2>
+      <span class="figures">{{ groups().length }} {{ t(groups().length === 1 ? 'group' : 'groups') }}</span>
+    </div>
+    <div class="panel-content">
+      <form (ngSubmit)="createGroup()" class="group-form">
+        <label for="new-group">{{ t('New group') }}</label>
+        <div class="input-action">
+          <input id="new-group" name="newGroup" [(ngModel)]="newGroup" maxlength="48" [placeholder]="t('e.g. North route')" required>
+          <button type="submit" class="primary" [disabled]="!newGroup.trim()">{{ t('Create') }}</button>
+        </div>
+      </form>
+      @for (group of groups(); track group.id) {
+        @let total = totals().get(group.id)!;
+        @let expanded = !collapsed().has(group.id);
+        <article class="group" [attr.aria-label]="group.name">
+          <header class="group-heading">
+            <div class="group-title-row">
+              <h3>
+                <button type="button" class="group-toggle quiet" [attr.aria-expanded]="expanded"
+                  [attr.aria-controls]="'contents-' + group.id"
+                  [attr.aria-label]="t(expanded ? 'Collapse {name}' : 'Expand {name}', { name: group.name })"
+                  (click)="toggleGroup(group.id)">
+                  <span class="group-chevron" aria-hidden="true"></span><i [style.background]="group.color"></i>{{ group.name }}
+                </button>
+              </h3>
+              <button class="quiet icon-button" type="button" [id]="'edit-button-' + group.id" (click)="editGroup(group)"
+                [attr.aria-label]="t('Rename group {name}', { name: group.name })" [title]="t('Rename group')"
+                [attr.aria-expanded]="editingGroupId() === group.id">
+                <ng-container [ngTemplateOutlet]="pencilIcon" />
+              </button>
+              <button class="quiet danger icon-button" type="button" (click)="removeGroup(group)"
+                [attr.aria-label]="t('Delete group {name}', { name: group.name })" [title]="t('Delete group')">
+                <ng-container [ngTemplateOutlet]="trashIcon" />
+              </button>
+            </div>
+            @if (editingGroupId() === group.id) {
+              <form class="group-edit" (ngSubmit)="renameGroup(group)" (keydown.escape)="closeGroupEditor(group)">
+                <label class="sr-only" [for]="'edit-name-' + group.id">{{ t('Name') }}</label>
+                <input [id]="'edit-name-' + group.id" name="groupNameDraft" [(ngModel)]="groupNameDraft" maxlength="48" required>
+                <button class="primary" type="submit" [disabled]="!groupNameDraft.trim()">{{ t('Save') }}</button>
+                <button class="quiet" type="button" (click)="closeGroupEditor(group)">{{ t('Cancel') }}</button>
+              </form>
+            }
+            <div class="group-total">
+              <strong class="figures">{{ total.houses }}</strong>
+              {{ t(total.unknown ? 'known houses' : (total.houses === 1 ? 'house' : 'houses')) }}
+              @if (total.unknown) { <span class="hint"> · {{ t(total.unknown === 1 ? '{count} street missing a count' : '{count} streets missing a count', { count: total.unknown }) }}</span> }
+            </div>
+          </header>
+          <div class="export-actions group-exports">
+            <button type="button" [disabled]="!group.streetIds.length || exporting()"
+              [attr.aria-label]="t('Export PNG map for {name}', { name: group.name })" (click)="exportMap(group)">{{ t('Map PNG') }}</button>
+            <button type="button" [disabled]="!group.streetIds.length || exporting()"
+              [attr.aria-label]="t('Export PDF for {name}', { name: group.name })" (click)="exportMap(group, true)">{{ t('Group PDF') }}</button>
+          </div>
+          <div [id]="'contents-' + group.id" [hidden]="!expanded">
+          <ol class="rows drop-zone" cdkDropList [id]="group.id" [cdkDropListData]="group.id"
+              [cdkDropListConnectedTo]="dropLists()" [cdkDropListDisabled]="!expanded" (cdkDropListDropped)="drop($event)"
+              [attr.aria-label]="t('Streets in {name}', { name: group.name })">
+            @for (id of group.streetIds; track id; let index = $index) {
+              @let street = streetIndex().get(id)!;
+              <li class="group-street" cdkDrag [cdkDragData]="id">
+                <ng-template cdkDragPreview><span class="drag-label" aria-hidden="true">{{ street.name }}</span></ng-template>
+                <ng-template cdkDragPlaceholder><li class="drag-placeholder" aria-hidden="true"></li></ng-template>
+                <div class="street-main">
+                  <span class="grip" cdkDragHandle aria-hidden="true">⠿</span>
+                  <button class="street-link" type="button" (click)="showStreet(street)" [class.selected]="selectedId() === id">
+                    {{ street.name }}
+                    <span class="hint">{{ street.houses === null ? t('House count unknown') : street.houses + ' ' + t(street.houses === 1 ? 'house' : 'houses') }}</span>
+                    @if (street.note) { <span class="hint">{{ t(street.note) }}</span> }
+                  </button>
+                </div>
+                <div class="group-actions">
+                  <button type="button" (click)="assign(id, group.id, index - 1)" [disabled]="index === 0"
+                    [attr.aria-label]="t('Move {name} up', { name: street.name })" [title]="t('Move up')">↑</button>
+                  <button type="button" (click)="assign(id, group.id, index + 1)" [disabled]="index === group.streetIds.length - 1"
+                    [attr.aria-label]="t('Move {name} down', { name: street.name })" [title]="t('Move down')">↓</button>
+                  <select #destination [attr.aria-label]="t('Move or unassign {name}', { name: street.name })" (change)="assign(id, destination.value || null); destination.value = group.id">
+                    <option [value]="group.id" selected>{{ t('Move…') }}</option>
+                    @for (target of groups(); track target.id) {
+                      @if (target.id !== group.id) { <option [value]="target.id">{{ target.name }}</option> }
+                    }
+                    <option value="">{{ t('Unassign') }}</option>
+                  </select>
+                </div>
+              </li>
+            } @empty {
+              <li class="drop-empty">{{ t('Drop a street here') }}</li>
+            }
+          </ol>
+          </div>
+        </article>
+      } @empty {
+        <p class="empty">{{ t('No groups yet. Create one to give its streets a shared map color and house total.') }}</p>
+      }
+    </div>
+  </section>
+</main>
+} @else {
+  <main class="maps-empty">
+    <h2>{{ t('No saved maps') }}</h2>
+    <p class="hint">{{ t('Choose New map to start a street list and create groups.') }}</p>
+  </main>
+}
